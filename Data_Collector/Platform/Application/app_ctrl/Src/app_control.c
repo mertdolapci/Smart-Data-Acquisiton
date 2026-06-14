@@ -3,7 +3,7 @@
 #include "svc_log.h"
 #include "bsp_led.h"
 #include "cmsis_os2.h"
-
+#include "trcRecorder.h"
 
 static app_state_t app_state_init(void);
 static app_state_t app_state_running(void);
@@ -31,6 +31,11 @@ static app_state_t app_state_running(void)
 
     bsp_led_toggle();
     LOGI("APP_ST_RUNNING alive=%lu", (unsigned long)alive_cnt++);
+
+    TraceStringHandle_t ch;
+
+    xTraceStringRegister("APP", &ch);
+    xTracePrintF(ch, "alive=%lu", alive_cnt);
 
     if ((now - last_measure_tick) >= APP_MEASURE_PERIOD_MS)
     {

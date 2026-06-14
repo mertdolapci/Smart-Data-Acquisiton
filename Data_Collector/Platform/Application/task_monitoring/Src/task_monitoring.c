@@ -9,6 +9,7 @@
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
 
+
 extern struct netif gnetif;
 
 #define MONITOR_DECLARE_TASK_SYMBOLS(name, handleSym, attrSym, isCurrent) \
