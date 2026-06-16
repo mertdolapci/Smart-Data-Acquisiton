@@ -28,8 +28,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
-#include "svc_monitoring.h"
-#include "trcRecorder.h"
+#include "svc_trace.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -107,15 +106,8 @@ int main(void)
 
   HAL_TIM_Base_Start(&htim2);
 
-  if (xTraceInitialize() != TRC_SUCCESS)
-  {
-      Error_Handler();
-  }
 
-  if (xTraceEnable(TRC_START) != TRC_SUCCESS)
-  {
-      Error_Handler();
-  }
+  SvcTrace_Init();
   /* USER CODE END 2 */
 
   /* Init scheduler */
