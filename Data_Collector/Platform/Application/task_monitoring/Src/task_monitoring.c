@@ -1,14 +1,17 @@
 #include "task_monitoring.h"
 #include "task_monitoring_cfg.h"
+
 #include "cmsis_os2.h"
-#include "svc_log.h"
-#include "svc_monitoring.h"
 #include "FreeRTOS.h"
 #include "task.h"
+
 #include "lwip.h"
 #include "lwip/netif.h"
 #include "lwip/ip4_addr.h"
 
+#include "svc_log.h"
+#include "svc_monitoring.h"
+#include "svc_telemetry.h"
 
 extern struct netif gnetif;
 
@@ -78,29 +81,50 @@ static void Monitor_CheckHeap(void)
     }
 }
 
-static void Monitor_CheckStack(
-    const char* task_name,
-    const svc_task_stack_info_t* stack)
+static void Monitor_CheckStack()
 {
-    if ((task_name == NULL) || (stack == NULL))
-    {
-        return;
-    }
 
-    LOGI("%s stack total=%lu usedMax=%lu freeMin=%lu usage=%lu%%",
-         task_name,
-         stack->total_words,
-         stack->max_used_words,
-         stack->min_free_words,
-         stack->usage_percent);
+    for (uint32_t i = 0;
+            i < (sizeof(g_monitored_tasks) / sizeof(g_monitored_tasks[0]));
+            i++)
+    {
+        if ((g_monitored_tasks[i].is_current_task == 0u) &&
+            (*g_monitored_tasks[i].handle_ref == NULL))
+        {
+            LOGW("%s task handle is NULL", g_monitored_tasks[i].name);
+            continue;
+        }
 
-    if (stack->min_free_words < STACK_CRITICAL_THRESHOLD_WORDS)
-    {
-        LOGE("%s stack critical!", task_name);
-    }
-    else if (stack->min_free_words < STACK_WARN_THRESHOLD_WORDS)
-    {
-        LOGW("%s stack warning!", task_name);
+        svc_task_stack_info_t stack = {0};
+
+        void* handle =
+            g_monitored_tasks[i].is_current_task ? NULL : (void*)(*g_monitored_tasks[i].handle_ref);
+
+        uint32_t total_stack_words =
+            Monitor_StackBytesToWords(
+                g_monitored_tasks[i].attr_ref->stack_size);
+
+        if (SvcMonitoring_GetTaskStackInfo(
+                handle,
+                total_stack_words,
+                &stack))
+        {
+            LOGI("%s stack total=%lu usedMax=%lu freeMin=%lu usage=%lu%%",
+            g_monitored_tasks[i].name,
+            stack.total_words,
+            stack.max_used_words,
+            stack.min_free_words,
+            stack.usage_percent);
+
+            if (stack.min_free_words < STACK_CRITICAL_THRESHOLD_WORDS)
+            {
+                LOGE("%s stack critical!", g_monitored_tasks[i].name);
+            }
+            else if (stack.min_free_words < STACK_WARN_THRESHOLD_WORDS)
+            {
+                LOGW("%s stack warning!", g_monitored_tasks[i].name);
+            }
+        }
     }
 }
 
@@ -135,6 +159,26 @@ void Monitor_NetworkStats(void)
 
 }
 
+void PublishTelemetry(void)
+{
+    svc_telemetry_monitoring_t data = {0};
+
+    data.timestamp_ms =
+        osKernelGetTickCount();
+
+    data.heap_free =
+        SvcMonitoring_GetFreeHeapBytes();
+
+    data.heap_min_ever =
+        SvcMonitoring_GetMinEverFreeHeapBytes();
+
+    data.link_up =
+        netif_is_link_up(&gnetif) ? 1u : 0u;
+
+    (void)SvcTelemetry_PublishMonitoring(&data);
+}
+
+
 void MonitorTask(void *argument)
 {
     (void)argument;
@@ -152,34 +196,9 @@ void MonitorTask(void *argument)
 
         Monitor_CheckHeap();
 
-        for (uint32_t i = 0;
-             i < (sizeof(g_monitored_tasks) / sizeof(g_monitored_tasks[0]));
-             i++)
-        {
-            if ((g_monitored_tasks[i].is_current_task == 0u) &&
-                (*g_monitored_tasks[i].handle_ref == NULL))
-            {
-                LOGW("%s task handle is NULL", g_monitored_tasks[i].name);
-                continue;
-            }
+		Monitor_CheckStack();
 
-            svc_task_stack_info_t stack = {0};
-
-            void* handle =
-                g_monitored_tasks[i].is_current_task ? NULL : (void*)(*g_monitored_tasks[i].handle_ref);
-
-            uint32_t total_stack_words =
-                Monitor_StackBytesToWords(
-                    g_monitored_tasks[i].attr_ref->stack_size);
-
-            if (SvcMonitoring_GetTaskStackInfo(
-                    handle,
-                    total_stack_words,
-                    &stack))
-            {
-                Monitor_CheckStack(g_monitored_tasks[i].name, &stack);
-            }
-        }
+        PublishTelemetry();
 
         osDelay(MONITOR_PERIOD_MS);
     }

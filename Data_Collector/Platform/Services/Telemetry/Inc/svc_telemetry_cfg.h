@@ -1,0 +1,7 @@
+#ifndef SVC_TELEMETRY_CFG_H
+#define SVC_TELEMETRY_CFG_H
+
+#define SVC_TELEMETRY_QUEUE_DEPTH (8u)
+
+
+#endif
